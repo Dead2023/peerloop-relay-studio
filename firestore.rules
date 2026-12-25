@@ -1,0 +1,82 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function validBackup() {
+      return request.resource.data.keys().hasOnly(['schemaVersion', 'workspaceJson', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['schemaVersion', 'workspaceJson', 'updatedAt'])
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.workspaceJson is string
+        && request.resource.data.workspaceJson.size() <= 500000
+        && request.resource.data.updatedAt == request.time;
+    }
+    match /users/{uid}/workspaces/default {
+      allow get, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validBackup();
+    }
+    match /users/{uid}/workspaces/{revision} {
+      allow get, delete: if isOwner(uid) && revision.matches('^[a-zA-Z0-9_-]{1,60}$');
+      allow create, update: if isOwner(uid) && revision.matches('^[a-zA-Z0-9_-]{1,60}$') && validBackup();
+    }
+    // One bounded, revisioned document per team. The owner controls membership;
+    // editors may change the workspace only; viewers have no write access.
+    function canReadTeam(d) {
+      return request.auth != null && (d.owner == request.auth.uid
+        || request.auth.uid in d.editors || request.auth.uid in d.viewers);
+    }
+    function canEditTeam(d) {
+      return request.auth != null && (d.owner == request.auth.uid || request.auth.uid in d.editors);
+    }
+    function validTeam(d, actor) {
+      return d.keys().hasOnly(['schemaVersion','owner','editors','viewers','revision','workspaceJson','updatedAt','updatedBy'])
+        && d.keys().hasAll(['schemaVersion','owner','editors','viewers','revision','workspaceJson','updatedAt','updatedBy'])
+        && d.schemaVersion == 1 && d.owner is string
+        && d.editors is list && d.viewers is list
+        && d.editors.size() + d.viewers.size() <= 12
+        && d.editors.toSet().size() == d.editors.size()
+        && d.viewers.toSet().size() == d.viewers.size()
+        && !d.editors.hasAny(d.viewers)
+        && !(d.owner in d.editors) && !(d.owner in d.viewers)
+        && d.revision is int && d.revision >= 0 && d.revision <= 9007199254740991
+        && d.workspaceJson is string && d.workspaceJson.size() <= 500000
+        && d.updatedAt == request.time && d.updatedBy == actor;
+    }
+    match /teams/{teamId} {
+      allow get: if canReadTeam(resource.data);
+      allow create: if request.auth != null && validTeam(request.resource.data, request.auth.uid)
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.editors.size() == 0 && request.resource.data.viewers.size() == 0
+        && request.resource.data.revision == 0;
+      allow update: if request.auth != null && validTeam(request.resource.data, request.auth.uid)
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.revision == resource.data.revision + 1
+        && ((canEditTeam(resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['workspaceJson','revision','updatedAt','updatedBy']))
+          || (resource.data.owner == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['editors','viewers','revision','updatedAt','updatedBy'])));
+      // No team listing or deletion via public client. Owner revokes access by removing members.
+    }
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+    function address() { return request.auth.token.email.lower(); }
+    match /liveTeams/{teamId} {
+      allow get: if verified() && (resource.data.owner == address() || address() in resource.data.editors || address() in resource.data.viewers);
+      allow create: if verified() && validTeam(request.resource.data, address())
+        && request.resource.data.owner == address()
+        && request.resource.data.editors.size() == 0 && request.resource.data.viewers.size() == 0
+        && request.resource.data.revision == 0;
+      allow update: if verified() && validTeam(request.resource.data, address())
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.revision == resource.data.revision + 1
+        && (((resource.data.owner == address() || address() in resource.data.editors)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['workspaceJson','revision','updatedAt','updatedBy']))
+          || (resource.data.owner == address()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['editors','viewers','revision','updatedAt','updatedBy'])));
+      // No team listing or deletion via public client. Owner revokes access by removing members.
+    }
+    // All other locations and list/query operations are denied by default.
+  }
+}

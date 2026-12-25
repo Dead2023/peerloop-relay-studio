@@ -1,0 +1,972 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PeerLoop Relay Studio</title>
+    <meta name="theme-color" content="#10263b" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon-192.png" />
+    <script defer src="optimizer.js"></script>
+    <script defer src="scenarios.js"></script>
+    <script defer src="studio.js"></script>
+    <script defer src="schedule-pdf.js"></script>
+    <script defer src="firebase-config.js"></script>
+    <script defer src="cloud.js"></script>
+    <script defer src="team.js"></script>
+    <script defer src="app.js"></script>
+    <script defer src="live.js"></script>
+    <script defer src="chat.js"></script>
+  </head>
+  <body class="starting">
+    <section id="welcome" aria-labelledby="welcome-title">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">↝</span><span>PeerLoop <b>Relay</b></span>
+      </div>
+      <div class="panel">
+        <p class="eyebrow">WORKSHOP STUDIO</p>
+        <h1 id="welcome-title">Welcome back</h1>
+        
+        <p id="live-chat-note" hidden>
+          Live mode requires sign-in. Open a workshop to use AI Chat.
+        </p>
+        <div id="firebase-setup" hidden>
+          <p>
+            Enable Email/Password under Authentication in the Firebase console. Return here after
+            saving.
+          </p>
+          <a id="open-console" target="_blank" rel="noopener noreferrer"
+            >Open Firebase Authentication ↗</a
+          >
+          <button id="retry-firebase" type="button">Check again</button>
+        </div>
+        <form id="live-login" hidden>
+          <label for="login-email">Email address</label>
+          <input id="login-email" type="email" autocomplete="username" required />
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" autocomplete="current-password" required />
+          <button type="submit" id="login-submit">Sign in</button>
+          <button type="button" class="secondary" id="register">Create account</button>
+          <button type="button" class="text-link" id="reset-password">Forgot password?</button>
+        </form>
+        <p id="signed-email"></p>
+        <div id="verification" hidden>
+          <p>Open the verification link in your email, then come back here.</p>
+          <button id="verified">I verified my email</button>
+          <button class="secondary" id="resend">Send verification email</button>
+        </div>
+        <div id="choose-workshop" hidden>
+          <button id="resume" hidden>Continue on this device</button>
+          <button id="new-workshop">Start a blank workshop</button>
+          <label for="open-workshop">Open a PeerLoop JSON file</label>
+          <input id="open-workshop" type="file" accept=".json,application/json" />
+          <button class="secondary" id="open-backup">Restore default cloud backup</button>
+          <p>
+            Drafts save in this browser. Finalizing a personal workshop saves a private Firestore
+            backup. Open a workshop and use Export &amp; Backup to restore named backups.
+          </p>
+        </div>
+        <p id="welcome-status" role="status">Opening PeerLoop…</p>
+
+        <button id="switch-account" class="text-link" hidden>Sign out</button>
+      </div>
+    </section>
+    <header>
+      <div class="brand">
+        <span class="mark" aria-hidden="true">↝</span><span>PeerLoop <b>Relay</b></span>
+      </div>
+      
+      <button id="ask-relay" aria-haspopup="dialog">AI Chat</button>
+      <button id="live-out" hidden>Sign out</button>
+    </header>
+    <main>
+      <dialog id="relay-chat" aria-labelledby="chat-title">
+        <div class="chat-row chat-head">
+          <h2 id="chat-title">AI Chat</h2>
+          <button id="chat-clear">Clear</button
+          ><button id="chat-close" aria-label="Close chat">×</button>
+        </div>
+        <div class="chat-body">
+          <label for="chat-mode">Answer with</label>
+          <select id="chat-mode">
+            <option value="ai" selected>Groq AI</option>
+            <option value="guide">Local guide</option>
+          </select>
+          <p class="fine" id="chat-info"></p>
+          <button id="enable-chat-ai" type="button" hidden>
+            Turn off Local-only and select Groq AI
+          </button>
+          <div id="chat-log" role="log" aria-label="Conversation"></div>
+          <div id="chat-prompts">
+            <button>Explain coverage</button><button>Where should I add a seat?</button
+            ><button>How do I test a cancellation?</button>
+          </div>
+          <form id="chat-form" class="chat-row">
+            <input
+              id="chat-input"
+              aria-label="Ask a workshop question"
+              maxlength="1000"
+              placeholder="Ask about your schedule…"
+              required
+              autocomplete="off"
+            /><button id="chat-send">Send</button>
+          </form>
+          <p id="chat-status" role="status" class="fine"></p>
+        </div>
+      </dialog>
+      <h1 class="sr-only">PeerLoop Relay Studio</h1>
+      <section class="hero" aria-label="Current workshop">
+        <h2 id="current-workshop" tabindex="-1"></h2>
+        <div class="hero-actions">
+          <button id="open-load" type="button" class="ghost" aria-haspopup="dialog">
+            Load Workshop</button
+          ><button id="open-new" type="button" class="ghost" aria-haspopup="dialog">
+            New Workshop
+          </button>
+        </div>
+      </section>
+      <dialog id="load-dialog" class="popup" aria-labelledby="load-title">
+        <h2 id="load-title">Load Workshop</h2>
+        <p>Your current workshop stays in this list when you open another.</p>
+        <form id="load-form">
+          <fieldset>
+            <legend class="sr-only">Workshops</legend>
+            <div id="load-list"></div>
+          </fieldset>
+          <p class="small-note" id="demo-note">Demo workshops use fictional data.</p>
+          <p id="load-message" class="popup-message" role="alert"></p>
+          <div class="popup-actions">
+            <button id="load-cancel" type="button" class="secondary">Cancel</button
+            ><button id="load-select" type="submit" disabled>Select</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="new-dialog" class="popup" aria-labelledby="new-title">
+        <h2 id="new-title">New Workshop</h2>
+        <p>
+          You can change these later in Workshop settings. Your current workshop stays in the Load
+          Workshop list.
+        </p>
+        <form id="create-form">
+          <label for="create-name">Workshop name</label
+          ><input
+            id="create-name"
+            maxlength="80"
+            placeholder="Robotics night"
+            required
+            autocomplete="off"
+          />
+          <div id="create-blocks"></div>
+          <button id="create-add" type="button" class="secondary">+ Add time segment</button>
+          <p class="fine">
+            Use separate segments to leave room for lunch, announcements or a ceremony. Add dates
+            for a workshop that runs over several days.
+          </p>
+          <div class="field-row">
+            <div>
+              <label for="create-duration">Session length (minutes)</label
+              ><input id="create-duration" type="number" min="5" max="120" required />
+            </div>
+            <div>
+              <label for="create-gap">Break between sessions (minutes)</label
+              ><input id="create-gap" type="number" min="0" max="60" required />
+            </div>
+          </div>
+          <label for="create-topics">Topics (comma separated)</label
+          ><input id="create-topics" maxlength="1250" required />
+          <p id="create-message" class="popup-message" role="alert"></p>
+          <div class="popup-actions">
+            <button id="create-cancel" type="button" class="secondary">Cancel</button
+            ><button id="create-workshop" type="submit">Create</button>
+          </div>
+        </form>
+      </dialog>
+      
+      <section class="overview" aria-label="Scheduling metrics">
+        <div class="stat">
+          <span>Student requests</span><strong id="request-count">0</strong
+          ><small id="seat-count">0 mentor seats</small>
+        </div>
+        <div class="stat">
+          <span>First-come coverage</span><strong id="baseline-count">0</strong>
+          <div class="bar" aria-hidden="true"><div id="baseline-bar" class="baseline"></div></div>
+        </div>
+        <div class="stat impact">
+          <span>Relay coverage</span><strong id="optimized-count">0</strong>
+          <div class="bar" aria-hidden="true"><div id="optimized-bar" class="optimized"></div></div>
+        </div>
+        <div class="stat">
+          <span>Confirmed sessions</span><strong id="confirmed-count">0</strong
+          ><small id="wait-count">0 waiting</small>
+        </div>
+      </section>
+      <div class="toolbar">
+        <button id="undo" class="secondary" disabled>Undo</button
+        ><button id="redo" class="secondary" disabled>Redo</button
+        ><button id="confirm-all">Finalize assignments</button>
+        <button id="final-pdf" hidden>Download finalized PDF</button>
+      </div>
+      <p id="status" role="status" aria-live="polite" class="status"></p>
+      <div class="tabs" role="tablist" aria-label="Workshop tools">
+        <button
+          type="button"
+          role="tab"
+          id="tab-schedule"
+          aria-controls="panel-schedule"
+          aria-selected="true"
+        >
+          Schedule
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-simulation"
+          aria-controls="panel-simulation"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Disruptions &amp; Simulation
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-settings"
+          aria-controls="panel-settings"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Settings
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-import"
+          aria-controls="panel-import"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Import
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-export"
+          aria-controls="panel-export"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Export &amp; Backup
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-collaboration"
+          aria-controls="panel-collaboration"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Collaboration
+        </button>
+      </div>
+      <div class="tab-panel" role="tabpanel" id="panel-schedule" aria-labelledby="tab-schedule">
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>Live mentor timetable</h2>
+              <p>
+                Cancel individual sessions to test disruption recovery; restore them when available.
+              </p>
+            </div>
+          </div>
+          <label for="mentor-search">Search mentors by alias, skill or time</label
+          ><input id="mentor-search" type="search" placeholder="Search sessions" />
+          <p class="fine" id="mentor-availability"></p>
+          <div class="timeline" id="timeline"></div>
+          <div id="slot-add-host"></div>
+          <button id="add-slot" type="button" class="secondary">+ Add Mentor Session</button>
+        </section>
+        <section class="panel comparison">
+          <div class="panel-heading">
+            <div>
+              <h2>Learner schedules</h2>
+              <p id="summary" aria-live="polite"></p>
+            </div>
+            <span class="pill" id="gain"></span>
+          </div>
+          <label for="learner-search">Search learners by alias, topic or time</label
+          ><input id="learner-search" type="search" placeholder="Search learners" />
+          <div
+            class="table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Scrollable schedule comparison"
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Learner &amp; topic</th>
+                  <th scope="col">Available times</th>
+                  <th scope="col">Queue</th>
+                  <th scope="col">Relay assignment</th>
+                  <th scope="col">Booking status</th>
+                </tr>
+              </thead>
+              <tbody id="comparison-body"></tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="5">
+                    <div id="request-add-host"></div>
+                    <button id="add-request" type="button" class="secondary">+ Add Learner</button>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <p class="fine">
+            Relay keeps confirmed bookings and places as many learners as possible. It gives each
+            compatible mentor one learner before assigning a second, counting all sessions together.
+            Support priority, previous proposals and earlier times break remaining ties.
+          </p>
+        </section>
+        <!-- One form each for learners and mentor sessions. app.js moves it into the row being edited or the bottom of its list. -->
+        <div id="request-store" hidden>
+          <form id="request-form" class="row-form" aria-label="Learner details">
+            <p>Use an alias. Select all times that work for this learner.</p>
+            <div class="field-row">
+              <div>
+                <label for="learner">Learner alias</label
+                ><input id="learner" name="alias" maxlength="40" placeholder="Learner 8" required />
+              </div>
+              <div>
+                <label for="request-topic">Topic</label
+                ><select id="request-topic" name="topic"></select>
+              </div>
+            </div>
+            <fieldset>
+              <legend>Available times</legend>
+              <div class="check-grid" id="availability"></div>
+            </fieldset>
+            <label class="check-label"
+              ><input id="request-priority" name="priority" type="checkbox" /> Support
+              priority</label
+            ><small>Optional organizer flag; never enter sensitive reasons.</small>
+            <div class="row-actions">
+              <button id="request-submit" type="submit">Add learner</button
+              ><button id="request-cancel" type="button" class="secondary">Close</button>
+            </div>
+          </form>
+        </div>
+        <div id="slot-store" hidden>
+          <form id="slot-form" class="row-form" aria-label="Mentor session details">
+            <p>
+              Session lengths follow workshop settings. Capacity is shared across selected mentor
+              skills.
+            </p>
+            <label for="mentor">Mentor alias</label
+            ><input id="mentor" name="alias" maxlength="40" placeholder="Mentor D" required />
+            <div class="field-row">
+              <div>
+                <label for="slot-topic">Topic</label
+                ><select id="slot-topic" name="topic"></select>
+              </div>
+              <div>
+                <label for="slot-time">Time</label
+                ><select id="slot-time" name="time"></select>
+              </div>
+            </div>
+            <fieldset>
+              <legend>Additional mentor skills (optional)</legend>
+              <div class="check-grid" id="slot-skills"></div>
+            </fieldset>
+            <label for="capacity">Group capacity</label
+            ><select id="capacity" name="capacity">
+              <option value="1">1 learner</option>
+              <option value="2">2 learners</option>
+              <option value="3">3 learners</option>
+              <option value="4">4 learners</option>
+            </select>
+            <div class="row-actions">
+              <button id="slot-submit" type="submit">Add session</button
+              ><button id="slot-cancel" type="button" class="secondary">Close</button>
+            </div>
+          </form>
+        </div>
+        <section class="panel wait-panel">
+          <h2>Waitlist and capacity gaps</h2>
+          <p>Identify where another mentor or additional group seats could help.</p>
+          <div id="waitlist"></div>
+        </section>
+        <section class="panel">
+          <h2>Plan stability</h2>
+          <div id="stability" class="metric-strip"></div>
+          <p class="fine">
+            Metrics describe the whole workspace, including records hidden by search. Confirmed
+            locks can constrain maximum coverage.
+          </p>
+        </section>
+        <section class="panel explanation">
+          <h2>How Relay schedules</h2>
+          <div class="steps">
+            <div>
+              <span>1</span>
+              <h3>Reserve confirmed bookings</h3>
+              <p>Protect valid confirmed placements and subtract their seats from capacity.</p>
+            </div>
+            <div>
+              <span>2</span>
+              <h3>Optimize a flow network</h3>
+              <p>
+                Maximize placements, then spread learners across mentors. Confirmed learners count
+                toward each mentor’s total.
+              </p>
+            </div>
+            <div>
+              <span>3</span>
+              <h3>Replan and export</h3>
+              <p>Review waitlist gaps, manage cancellations and export an organizer's timetable.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div
+        class="tab-panel"
+        role="tabpanel"
+        id="panel-simulation"
+        aria-labelledby="tab-simulation"
+        hidden
+      >
+        <section class="panel">
+          <h2>Disruption simulator</h2>
+          <p>
+            Preview cancellation, capacity cuts or extra demand. Nothing changes until you apply the
+            preview.
+          </p>
+          <form id="simulation-form">
+            <div class="field-row">
+              <div>
+                <label for="sim-kind">Disruption</label
+                ><select id="sim-kind">
+                  <option value="cancel">Cancel session</option>
+                  <option value="capacity">Reduce capacity</option>
+                  <option value="surge">Demand surge</option>
+                </select>
+              </div>
+              <div>
+                <label for="sim-slot">Active session</label
+                ><select id="sim-slot"></select>
+              </div>
+            </div>
+            <div class="field-row">
+              <div>
+                <label for="sim-amount">New capacity / extra learners</label
+                ><input id="sim-amount" type="number" min="1" max="20" value="1" />
+              </div>
+              <div>
+                <label for="sim-topic">Surge topic</label
+                ><select id="sim-topic"></select>
+              </div>
+            </div>
+            <label for="sim-time">Surge time</label
+            ><select id="sim-time"></select
+            ><button type="submit">Preview disruption</button
+            ><button id="sim-apply" type="button" class="secondary" disabled>Apply preview</button>
+          </form>
+          <div id="sim-result" role="status" class="metric-strip"></div>
+        </section>
+        <section class="panel">
+          <h2>Capacity recommendations</h2>
+          <p>
+            Evaluate up to 12 suggested topic/time combinations by adding one hypothetical seat and
+            rerunning the solver. These are estimates, not measured learning outcomes.
+          </p>
+          <button id="recommend">Calculate recommendations</button>
+          <div id="recommend-result" role="status"></div>
+        </section>
+        <section class="panel" id="analysis-tools">
+          <div class="panel-heading">
+            <div>
+              <h2>Matching explorer</h2>
+              <p>
+                Inspect actual compatible sessions and test a forced alternative without changing
+                the plan.
+              </p>
+            </div>
+          </div>
+          <label for="graph-request">Learner</label
+          ><select id="graph-request"></select>
+          <div id="graph-edges" class="edge-list"></div>
+          <details>
+            <summary>Compatible session table</summary>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Compatible sessions">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Session</th>
+                    <th scope="col">Total seats</th>
+                    <th scope="col">Assignment</th>
+                  </tr>
+                </thead>
+                <tbody id="graph-table"></tbody>
+              </table>
+            </div>
+          </details>
+          <div id="graph-alt" role="status"></div>
+        </section>
+      </div>
+      <div
+        class="tab-panel"
+        role="tabpanel"
+        id="panel-settings"
+        aria-labelledby="tab-settings"
+        hidden
+      >
+        <section class="panel" id="workspace-tools">
+          <h2>Workshop settings</h2>
+          <p id="settings-locked" class="setup-hint" hidden>
+            Assignments are finalized. Click Edit assignments above to change hours or topics.
+          </p>
+          <label for="event-name">Workshop name</label
+          ><input id="event-name" maxlength="80" aria-describedby="event-name-note" />
+          <p class="fine" id="event-name-note">
+            The name saves when you press Enter or leave the box.
+          </p>
+          <form id="settings-form">
+            <div id="work-blocks"></div>
+            <button id="work-add" type="button" class="secondary">+ Add time segment</button>
+            <p class="fine">
+              Use separate segments to leave room for lunch, announcements or a ceremony. Add dates
+              for a workshop that runs over several days.
+            </p>
+            <div class="field-row">
+              <div>
+                <label for="work-duration">Session length (minutes)</label
+                ><input id="work-duration" type="number" min="5" max="120" required />
+              </div>
+              <div>
+                <label for="work-gap">Break between sessions (minutes)</label
+                ><input id="work-gap" type="number" min="0" max="60" required />
+              </div>
+            </div>
+            <label for="topic-list">Topics (comma separated)</label
+            ><input id="topic-list" maxlength="1250" required /><label class="check-label"
+              ><input id="map-times" type="checkbox" /> Migrate existing times by session position
+              (review confirmation releases)</label
+            ><button id="settings-submit" type="submit">Apply Changes</button>
+          </form>
+        </section>
+      </div>
+      <div class="tab-panel" role="tabpanel" id="panel-import" aria-labelledby="tab-import" hidden>
+        <section class="panel" id="sheet-panel">
+          <h2>Schedule from Google Forms</h2>
+          <p>
+            Collect requests and mentor offers in one form. Preview the schedule from its response
+            sheet, then add the new signups together.
+          </p>
+          <label for="sheet-mode">Response source</label>
+          <select id="sheet-mode">
+            <option value="form">Google Form · linked response sheet</option>
+            <option value="paste">Google Form · paste private responses</option>
+            <option value="tabs">Google Sheets · separate learner and mentor tabs</option>
+          </select>
+          <div id="form-help">
+            <div class="form-setup">
+              <strong>Starting a new sign-up?</strong>
+              <p>
+                Run the organizer’s setup once to create a Google Form and its linked response
+                sheet. If you already have a sheet, skip this step.
+              </p>
+              <a
+                class="file-label"
+                id="form-setup-link"
+                target="_blank"
+                rel="noopener noreferrer"
+                href="https://script.google.com/macros/s/AKfycbw3_uUmLXd49cvFqi38CRTQnjd6OrhYIQXcvI7tXa_jalxBmwEbMn4zIoqXqGB2ReMJ/exec"
+                >Create form and sheet ↗</a
+              >
+            </div>
+            <details>
+              <summary>How to collect responses</summary>
+              <ol>
+                <li>
+                  Review the form, replace any placeholder topics in both sections and check that
+                  times match your workshop.
+                </li>
+                <li>
+                  Share the form with participants. Ask for unique nicknames in Name. Keep the
+                  response sheet private if it contains personal information.
+                </li>
+                <li>
+                  Choose the response source above. Use the spreadsheet URL for a shareable sheet or
+                  paste private responses including the header row.
+                </li>
+              </ol>
+              <p>
+                “I need help” uses Topic and Availability (Tutorees). “I want to be a mentor” uses
+                Topic, Availability and Capacity (Tutor). Each mentor time creates one session. Each
+                learner response can receive one appointment.
+              </p>
+              <p>
+                Preview again to pick up new signups. New topics are listed before you add them.
+                Previously imported rows are skipped. Keep the Timestamp column to allow repeat
+                learner signups at least an hour apart. Closer submissions are flagged and excluded.
+              </p>
+            </details>
+          </div>
+          <details id="sheet-help" hidden>
+            <summary>How to format your sheet</summary>
+            <p>
+              Use columns A–D with these headers in row 1. Format times as plain text and use topics
+              and times from Settings.
+            </p>
+            <div class="sheet-examples">
+              <div>
+                <strong>Learners</strong><code>alias · topic · times · priority</code>
+                <span>Sky · Coding · 10:00|10:25 · 0</span>
+              </div>
+              <div>
+                <strong>Mentors</strong><code>alias · topic · time · capacity</code>
+                <span>River · Coding · 10:00 · 2</span>
+              </div>
+            </div>
+            <p>
+              Use a unique alias for each person. Enter priority 0 or 1 and capacity 1–4. Use one
+              mentor session per row. Include the date for dated workshops.
+            </p>
+            <div class="toolbar">
+              <button class="secondary" id="sheet-learners-template">Learner CSV template</button>
+              <button class="secondary" id="sheet-mentors-template">Mentor CSV template</button>
+            </div>
+          </details>
+          <div id="sheet-link-fields">
+            <label for="sheet-url"
+              >Google Sheets link (open the response spreadsheet, then copy its URL)</label
+            >
+            <input
+              id="sheet-url"
+              type="url"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="https://docs.google.com/spreadsheets/d/…"
+              aria-describedby="sheet-privacy"
+            />
+            <p class="fine" id="sheet-privacy">
+              Only link sheets already safe for anyone with the link to view. For student data, keep
+              the sheet restricted and select “paste private responses” above. The link stays in
+              this tab.
+            </p>
+          </div>
+          <div id="form-tab-fields">
+            <label for="form-tab">Response tab name</label>
+            <input id="form-tab" value="Form Responses 1" maxlength="100" autocomplete="off" />
+          </div>
+          <div id="form-paste-fields" hidden>
+            <label for="form-paste">Paste response rows including the question titles</label>
+            <textarea
+              id="form-paste"
+              rows="5"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Paste the header and responses"
+            ></textarea>
+            <p class="fine">
+              Use a unique nickname in Name. Names appear in the workshop and its exports. Remove
+              sensitive details before importing.
+            </p>
+          </div>
+          <div id="sheet-tabs" hidden>
+            <div class="field-row">
+              <div>
+                <label for="sheet-learners">Learner tab name</label>
+                <input id="sheet-learners" value="Learners" maxlength="100" autocomplete="off" />
+              </div>
+              <div>
+                <label for="sheet-mentors">Mentor tab name</label>
+                <input id="sheet-mentors" value="Mentors" maxlength="100" autocomplete="off" />
+              </div>
+            </div>
+            <p class="fine">
+              Leave a tab name blank to skip it. PeerLoop reads the sheet only when you preview and
+              never writes to Google.
+            </p>
+          </div>
+          <div class="toolbar">
+            <button id="sheet-preview">Preview schedule</button>
+            <button id="sheet-clear" class="secondary">Clear link</button>
+          </div>
+          <div id="sheet-status" role="status"></div>
+          <div id="sheet-rows"></div>
+          <button id="sheet-apply" hidden disabled>Create schedule</button>
+        </section>
+        <section class="panel">
+          <h2>Paste cells or CSV</h2>
+          <p>
+            Paste a Google Sheets link or form responses with headers for automatic detection. For a
+            single record type, choose the matching format below. Learners:
+            alias,topic,times,priority (times separated by |; priority 0 or 1). Mentors:
+            alias,topic,time,capacity. If the workshop has dates, write times like 2027-05-01 10:00.
+          </p>
+          <label for="batch-kind">Record type</label
+          ><select id="batch-kind">
+            <option value="learners">Learners</option>
+            <option value="mentors">Mentor sessions</option></select
+          ><label for="batch-text">Paste a Sheets link or rows including the header</label
+          ><textarea id="batch-text" rows="5" placeholder="alias,topic,times,priority"></textarea>
+          <div class="toolbar">
+            <button id="batch-preview">Preview import</button
+            ><button id="batch-apply" class="secondary" disabled>Add previewed rows</button>
+          </div>
+          <div id="batch-result" role="status"></div>
+        </section>
+        <section class="panel">
+          <h2>Workspace file import</h2>
+          <p>
+            Open a JSON file made with “Save workspace JSON”. It replaces the workshop you have
+            open.
+          </p>
+          <div class="toolbar">
+            <input
+              type="file"
+              id="import-file"
+              accept=".json,application/json"
+              class="file-input"
+            /><label for="import-file" class="file-label">Import workspace</label>
+          </div>
+        </section>
+      </div>
+      <div class="tab-panel" role="tabpanel" id="panel-export" aria-labelledby="tab-export" hidden>
+        <p id="export-warning" class="export-warning">
+          WARNING! Assignments haven't been finalized yet; be careful before exporting.
+        </p>
+        <section class="panel">
+          <h2>Export files</h2>
+          <p class="export-note">
+            Finalize assignments to download a PDF of confirmed bookings and mentors without
+            learners. It includes learner and mentor aliases. Share only with the intended
+            participants.
+          </p>
+          <p>
+            Download the schedule as a spreadsheet, or the whole workspace as a file you can import
+            again later.
+          </p>
+          <div class="toolbar">
+            <button id="export-pdf" disabled>Download finalized PDF</button>
+            <button id="export-csv" class="secondary">Export schedule CSV</button
+            ><button id="export-json" class="secondary">Save workspace JSON</button>
+          </div>
+        </section>
+        <section class="panel" id="roster">
+          <h2>Print-friendly session roster</h2>
+          <p>
+            Group the same assignments used in schedule CSV by time or mentor. Includes proposed and
+            confirmed bookings.
+          </p>
+          <label for="roster-group">Group roster by</label
+          ><select id="roster-group">
+            <option value="mentor">Mentor</option>
+            <option value="time">Workshop time</option>
+          </select>
+          <div class="toolbar">
+            <button id="print-roster" class="secondary">Print roster</button>
+          </div>
+          <div id="roster-content"></div>
+        </section>
+        <section class="panel">
+          <h2>Saved event revisions</h2>
+          <p>
+            Keep up to 20 named snapshots on this browser. Restore any revision without deleting the
+            others. Export important events for durable storage.
+          </p>
+          <div class="field-row">
+            <div>
+              <label for="revision-name">Revision label</label
+              ><input id="revision-name" maxlength="60" placeholder="Week 2 · final" />
+            </div>
+            <div>
+              <label for="revision-select">Saved revisions</label
+              ><select id="revision-select"></select>
+            </div>
+          </div>
+          <div class="toolbar">
+            <button id="revision-save">Save revision</button
+            ><button id="revision-load" class="secondary">Restore revision</button
+            ><button id="revision-delete" class="secondary">Delete revision</button>
+          </div>
+          <p id="revision-status" role="status"></p>
+        </section>
+        <section class="panel cloud-panel" aria-labelledby="cloud-heading">
+          <div class="panel-heading">
+            <div>
+              <h2 id="cloud-heading">Cloud backup (optional)</h2>
+              <p>
+                Save an organizer workspace to a private Firebase backup and restore it on another
+                device. Local scheduling never requires an account.
+              </p>
+            </div>
+            <span class="pill" id="cloud-mode">Not configured</span>
+          </div>
+          <p class="setup-hint" id="cloud-hint">
+            Cloud backups need an account.
+            <a href="#connection-heading">Turn off Local-only mode and sign in</a> first.
+          </p>
+          <div class="field-row">
+            <div>
+              <label for="cloud-list">Your cloud backups</label
+              ><select id="cloud-list" disabled>
+                <option value="">Sign in to see backups</option>
+              </select>
+            </div>
+            <div>
+              <label for="cloud-revision">Backup name (blank = default)</label
+              ><input id="cloud-revision" maxlength="60" placeholder="event-week-1" />
+            </div>
+          </div>
+          <p class="fine">
+            Choose a backup to restore, replace or delete it, or type a new name to save another.
+            Names use letters, numbers, hyphens and underscores.
+          </p>
+          <div class="cloud-actions">
+            <button id="cloud-save" class="secondary" type="button" disabled>Save backup</button
+            ><button id="cloud-load" class="secondary" type="button" disabled>Restore backup</button
+            ><button id="cloud-delete" class="secondary" type="button" disabled>
+              Delete backup
+            </button>
+          </div>
+          <p id="cloud-status" class="status" role="status">Local mode.</p>
+        </section>
+      </div>
+      <div
+        class="tab-panel"
+        role="tabpanel"
+        id="panel-collaboration"
+        aria-labelledby="tab-collaboration"
+        hidden
+      >
+        <section class="panel connection-panel" aria-labelledby="connection-heading">
+          <div class="panel-heading">
+            <div>
+              <h2 id="connection-heading">Workspace connection</h2>
+              <p>
+                Personal scheduling works entirely on this device. Opt in to Firebase only when you
+                need shared live edits or cloud backups.
+              </p>
+            </div>
+            <span class="pill" id="team-mode">Personal workspace</span>
+          </div>
+          <label class="check-label"
+            ><input id="local-only" type="checkbox" checked /> Local-only mode (disable Firebase and
+            online AI and Google Sheets links)</label
+          >
+          <div class="controls">
+            <a href="#team-panel">Team collaboration</a><a href="#cloud-heading">Cloud backups</a>
+          </div>
+          <p id="team-current" class="fine">No team open</p>
+          <div id="account-section">
+            <h3>Account</h3>
+            <p>
+              One sign-in covers cloud backups and team collaboration. Turn off Local-only mode
+              first.
+            </p>
+            <form id="cloud-login" class="cloud-login">
+              <div>
+                <label for="cloud-email">Organizer email</label
+                ><input id="cloud-email" type="email" autocomplete="username" required />
+              </div>
+              <div>
+                <label for="cloud-password">Password</label
+                ><input
+                  id="cloud-password"
+                  type="password"
+                  autocomplete="current-password"
+                  required
+                />
+              </div>
+              <button id="cloud-signin" type="submit" disabled>Sign in</button>
+            </form>
+            <p class="fine">
+              Your Firebase account UID: <strong id="account-uid">Not signed in</strong>. Share the
+              UID privately with the team owner to be invited.
+            </p>
+            <button id="cloud-signout" class="secondary" type="button" disabled>Sign out</button>
+            <p id="account-status" class="status" role="status"></p>
+          </div>
+        </section>
+        <section class="panel" id="team-panel" aria-labelledby="team-heading">
+          <div class="panel-heading">
+            <div>
+              <h2 id="team-heading">Live team collaboration</h2>
+              <p>
+                Create a team from your current personal workshop, or join a team that has invited
+                your account UID.
+              </p>
+            </div>
+          </div>
+          <p class="setup-hint" id="team-hint">
+            Teams need an account.
+            <a href="#connection-heading">Turn off Local-only mode and sign in</a> first.
+          </p>
+          <div class="field-row">
+            <div>
+              <label for="team-id">Team ID to join</label
+              ><input id="team-id" maxlength="80" placeholder="Private invitation ID" />
+            </div>
+            <div>
+              <label for="team-current-id">Current team ID (share privately)</label
+              ><input id="team-current-id" readonly />
+            </div>
+          </div>
+          <div class="toolbar">
+            <button id="team-create" type="button" disabled>Create team from workspace</button
+            ><button id="team-join" type="button" class="secondary" disabled>Join team</button
+            ><button id="team-leave" type="button" class="secondary" disabled>Leave team</button
+            ><button id="team-reconnect" type="button" class="secondary" disabled>
+              Refresh connection
+            </button>
+          </div>
+          <p id="team-status" role="status">Sign in to create or join a team.</p>
+          <p class="fine">
+            Owners and editors automatically publish valid scheduling edits. Viewers are read-only.
+            One edit is in flight at a time; stale edits are never silently merged. Your personal
+            workspace remains separate; do not enter real student information without school
+            approval.
+          </p>
+          <h3>Team members</h3>
+          <ul id="team-members" class="team-members"></ul>
+          <div class="field-row">
+            <div>
+              <label for="team-member-uid">Member's Firebase UID</label
+              ><input id="team-member-uid" maxlength="128" disabled />
+            </div>
+            <div>
+              <label for="team-member-role">Access role</label
+              ><select id="team-member-role" disabled>
+                <option value="editor">Editor — modify schedule</option>
+                <option value="viewer">Viewer — read schedule</option>
+                <option value="remove">Remove member</option>
+              </select>
+            </div>
+          </div>
+          <button id="team-member-save" type="button" disabled>Update member access</button>
+          <h3>Unsent workspace draft</h3>
+          <p>
+            When a concurrent write or connection problem prevents an edit, download its JSON draft
+            before discarding. Never automatically overwrite another organizer’s revision.
+          </p>
+          <div class="toolbar">
+            <button id="team-draft-export" class="secondary" disabled>Download unsent draft</button
+            ><button id="team-draft-discard" class="secondary" disabled>Discard draft</button>
+          </div>
+        </section>
+        <section class="panel">
+          <h2>Activity history</h2>
+          <p>Recent actions in this session, without learner names or private notes.</p>
+          <ol id="activity-log"></ol>
+        </section>
+      </div>
+      <footer>
+        PeerLoop Relay Studio · Use anonymous aliases. Online AI sends chat and schedule summaries
+        to Groq when you ask.
+      </footer>
+    </main>
+  </body>
+</html>
