@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Page unavailable | PeerLoop</title>
+  <script>
+    // GitHub Pages serves this file for numbered dashboard links.
+    const board = location.pathname.match(/^((?:\/[-\w.]+)*\/dashboard\/)([1-9]\d{8})\/?$/);
+    if (board) location.replace(board[1] + "?school=" + board[2]);
+  </script>
+  <h1>Page unavailable</h1>
+  <p>Check the dashboard link with your coordinator.</p>
+</html>

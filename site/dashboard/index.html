@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>School day · PeerLoop</title>
+    <link rel="stylesheet" href="display.css" />
+    <script defer src="../firebase-config.js"></script>
+    <script defer src="../cloud.js"></script>
+    <script defer src="display.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><span aria-hidden="true">↝</span> PeerLoop</div>
+      <div class="clock"><strong id="clock"></strong><span id="date"></span></div>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <p class="eyebrow">Student tutoring</p>
+          <h1 id="school-title">School day schedule</h1>
+        </div>
+        <p id="status" role="status">Connecting…</p>
+      </div>
+      <form id="find-school" hidden>
+        <label
+          >Dashboard number<input
+            id="number"
+            inputmode="numeric"
+            pattern="[1-9][0-9]{8}"
+            maxlength="9"
+            placeholder="9 digits"
+            required
+        /></label>
+        <button>Open schedule</button>
+      </form>
+      <div id="account" hidden>
+        <form id="login">
+          <label
+            >School email<input type="email" id="email" autocomplete="username" required
+          /></label>
+          <label
+            >Password<input type="password" id="password" autocomplete="current-password" required
+          /></label>
+          <button>Sign in for aliases</button>
+          <a href="../" target="_blank" rel="noopener">Create and verify an account</a>
+        </form>
+        <button id="logout" hidden>Sign out</button>
+        <p id="access" role="status"></p>
+      </div>
+      <section id="my-sessions" hidden>
+        <h2>My confirmed sessions</h2>
+        <ul id="personal-list"></ul>
+        <p id="calendar-status" role="status"></p>
+        <label id="calendar-choice">Session<select id="my-session"></select></label>
+        <p id="calendar-explain">
+          Connect once to add the selected session and future confirmed sessions to your primary
+          Google Calendar.
+        </p>
+        <button id="calendar-connect">Integrate with Google Calendar</button>
+        <button id="calendar-disconnect" hidden>Stop calendar sync</button>
+      </section>
+      <section id="board" aria-label="Tutoring sessions"></section>
+      <p id="note">Questions about your spot? Ask your school coordinator.</p>
+    </main>
+  </body>
+</html>
